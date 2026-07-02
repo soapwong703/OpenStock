@@ -608,7 +608,7 @@ export default function LightweightChart({ bars, symbol }: Props) {
       )
       .setData(kdjRef0);
 
-    chart.timeScale().fitContent();
+    chart.timeScale().scrollToRealTime();
     chartRef.current = chart;
 
     return () => {

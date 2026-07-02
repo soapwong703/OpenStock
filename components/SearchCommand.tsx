@@ -34,6 +34,7 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
         setLoading(true)
         try {
             const results = await searchStocks(searchTerm.trim());
+            console.log("🚀 ~ handleSearch ~ results:", results)
             setStocks(results);
         } catch {
             setStocks([])
@@ -88,7 +89,7 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
                                 {` `}({displayStocks?.length || 0})
                             </div>
                             {displayStocks?.map((stock) => (
-                                <li key={stock.symbol} className="search-item">
+                                <li key={stock.exchange+":"+stock.symbol} className="search-item">
                                     <Link
                                         href={`/stocks/${stock.symbol}`}
                                         onClick={handleSelectStock}
