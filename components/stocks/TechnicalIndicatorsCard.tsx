@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Info } from "lucide-react";
-import {
-  getStockTechnicalData,
-  getTechnicalSummary,
-} from "@/lib/actions/ai.actions";
+import { getStockTechnicalData } from "@/lib/actions/ai.actions";
 import type { TechnicalIndicators } from "@/lib/actions/ai.actions";
 
 // ── Tooltip ─────────────────────────────────────────────────────────
@@ -281,22 +278,16 @@ function OBVWidget({ value }: { value: number | null | undefined }) {
 
 export default function TechnicalIndicatorsCard({ symbol }: Props) {
   const [data, setData] = useState<TechnicalIndicators | null>(null);
-  const [summary, setSummary] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchData = useCallback(
     async (forceRefresh = false) => {
       setLoading(true);
-      setSummary(null);
       try {
-        const [result, aiSummary] = await Promise.all([
-          getStockTechnicalData(symbol, forceRefresh),
-          getTechnicalSummary(symbol, forceRefresh),
-        ]);
+        const result = await getStockTechnicalData(symbol, forceRefresh);
         if (!result)
           console.warn(`⚠️ Technical indicators unavailable for ${symbol}`);
         setData(result);
-        setSummary(aiSummary);
       } catch (e) {
         console.error(`❌ Technical indicators failed for ${symbol}:`, e);
         setData(null);
@@ -384,13 +375,6 @@ export default function TechnicalIndicatorsCard({ symbol }: Props) {
             <OBVWidget value={data.obv} />
             <VolumeWidget value={data.volume} />
           </div>
-
-          {/* AI summary */}
-          {summary && (
-            <div className="rounded-lg border border-teal-900/40 bg-teal-950/20 px-3 py-2.5">
-              <p className="text-xs leading-relaxed text-gray-300">{summary}</p>
-            </div>
-          )}
         </div>
       )}
     </section>
