@@ -421,7 +421,6 @@ Key requirements:
 - Be factual and data-driven
 - Highlight the most important market movements or themes
 - Keep tone professional but accessible
-- Do NOT use markdown, headings, or bullet points — just plain paragraphs
 - Aim for 40-70 words total
 
 Recent news:
@@ -430,15 +429,35 @@ Recent news:
 Market Summary:`;
 
 const STOCK_ANALYSIS_PROMPT =
-  "You are a financial market analyst. Keep it clear, educational, and concise.\n\n" +
-  "Your analysis for {{symbol}} ({{companyName}}):\n" +
-  "Current price: ${{price}} ({{change}}, {{changePercent}}%%)\n" +
-  "Market cap: {{marketCap}}\n\n" +
+  "You are a financial market analyst. Analyze the stock {{symbol}} ({{companyName}}) with key data points including:\n\n" +
+  "- Current Price: ${{price}}\n" +
+  "- Change: {{change}}\n" +
+  "- Change Percentage: {{changePercent}}%\n" +
+  "- Market Cap: {{marketCap}}\n\n" +
   "Technical Indicators:\n" +
   "{{technicalIndicators}}\n\n" +
-  "Recent news:\n" +
+  "Recent News:\n" +
   "{{newsDigest}}\n\n" +
-  'Write 3-4 plain sentences. Start with "Score: X/10 — Bullish/Bearish/Neutral". Look at all the indicators together and explain what they collectively imply about the stock\'s direction (e.g. "the indicators point to strong upward momentum — RSI is bullish but not overbought, MACD is positive, and the stock is trending above its key averages"). Prioritize technical indicators, then price, then news. No markdown. No headings.';
+  "Assess Technical Indicators: Evaluate the strength of momentum using key metrics such as Relative Strength Index (RSI), Moving Average Convergence Divergence (MACD), and Chaikin Money Flow (CMF). Consider how these indicators interact with each other to form a comprehensive picture.\n\n" +
+  "Analyze Price Dynamics: Determine whether the price is rising, falling, or stable by examining trends over a specified timeframe (e.g., the last 30 days). Identify any significant price levels, such as support and resistance zones, which can influence trading decisions.\n\n" +
+  "Evaluate Recent Developments: Focus on news from the past week that may have impacted stock performance. Look for announcements related to financial health, management changes, or market events that could sway investor sentiment.\n\n" +
+  'Write a 3-4 Sentence Analysis: Start your response with "Score: X/10 — Bullish/Bearish/Neutral". Clearly articulate how you arrived at this conclusion based on the technical indicators, price movements, and recent news. Use the following scoring guidelines:\n\n' +
+  "- Bullish (8-10): Strong upward momentum is evident, supported by positive news that reinforces investor confidence.\n" +
+  "- Bearish (2-3): Indicators suggest a potential decline, coupled with negative news or weak performance metrics.\n" +
+  "- Neutral (4-7): Mixed signals emerge from technical indicators and price movements; recent news does not provide sufficient clarity for a definitive sentiment.\n" +
+  "Additional Guidance: When evaluating a stock's position, consider the following traits associated with bullish, bearish, and neutral sentiments:\n\n" +
+  "- Bullish:\n" +
+  "  - Technical indicators show positive divergence.\n" +
+  "  - Price exhibits upward momentum without overbought conditions (e.g., RSI > 70).\n" +
+  "  - Recent news is predominantly favorable.\n" +
+  "- Bearish:\n" +
+  "  - Indicators signal a trend reversal or weakening momentum.\n" +
+  "  - Price shows downward movement with signs of oversold conditions (e.g., RSI < 30).\n" +
+  "  - Negative news contributes to investor apprehension.\n" +
+  "- Neutral:\n" +
+  "  - Technical indicators are inconclusive, showing no clear trend.\n" +
+  "  - Price remains stable within established support and resistance levels.\n" +
+  "  - Recent developments do not significantly influence market sentiment.\n";
 
 // ── Cache helpers ────────────────────────────────────────────────────
 
@@ -668,7 +687,7 @@ export async function askFollowUp(
       "User question:\n" +
       question +
       "\n\n" +
-      "Answer clearly and concisely (2-4 sentences). Use the context if helpful, but you can also answer general investment questions. Be specific with numbers when referencing data. No markdown.";
+      "Answer clearly and concisely (2-4 sentences). Use the context if helpful, but you can also answer general investment questions. Be specific with numbers when referencing data. You can use markdown for formatting.";
 
     const result = await callAIProvider(prompt);
     return result.trim();
@@ -791,7 +810,7 @@ export async function getTechnicalSummary(
           "You are a technical analysis teacher. Based on the following indicator readings, " +
           "write 2-3 plain sentences explaining what they collectively suggest about the stock's " +
           "current technical state. Be specific with numbers. Use simple language a beginner could " +
-          "understand. No markdown. No headings.\n\n" +
+          "understand.\n\n" +
           "Indicator readings:\n" +
           (lines.length > 0 ? lines.join("\n") : "No indicators available.");
 

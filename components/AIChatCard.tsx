@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Sparkles, RefreshCw, AlertCircle, Send, Loader2 } from "lucide-react";
 import { askFollowUp } from "@/lib/actions/ai.actions";
+import ReactMarkdown from "react-markdown";
 
 interface AIChatCardProps {
   title: string;
@@ -143,9 +144,9 @@ export default function AIChatCard({
           {!loading && !error && content && (
             <>
               <div className="rounded-xl border border-teal-900/20 bg-gradient-to-r from-teal-500/5 to-transparent p-5">
-                <p className="text-base leading-relaxed text-gray-200 md:text-lg">
-                  {content}
-                </p>
+                <div className="prose prose-invert prose-sm max-w-none text-base leading-relaxed text-gray-200 md:text-lg">
+                  <ReactMarkdown>{content}</ReactMarkdown>
+                </div>
                 <div className="mt-4 flex items-center gap-2 border-t border-gray-800/60 pt-3">
                   <span className="flex h-1.5 w-1.5 rounded-full bg-teal-500" />
                   <p className="text-xs text-gray-600">
@@ -169,7 +170,9 @@ export default function AIChatCard({
                             : "bg-gray-800/60 text-gray-300"
                         }`}
                       >
-                        {msg.text}
+                        <div className="prose prose-invert prose-sm max-w-none">
+                          <ReactMarkdown>{msg.text}</ReactMarkdown>
+                        </div>
                       </div>
                     </div>
                   ))}
