@@ -415,18 +415,26 @@ function formatTechnicalSummary(ti: TechnicalIndicators): string {
 
 // ── Prompts ──────────────────────────────────────────────────────────
 
-const MARKET_SUMMARY_PROMPT = `You are a financial market analyst. Based on the following recent market news, write a concise but insightful market summary (3-5 sentences) for a retail investor dashboard.
+const MARKET_SUMMARY_PROMPT = `Enhanced Market Summary Prompt
 
-Key requirements:
-- Be factual and data-driven
-- Highlight the most important market movements or themes
-- Keep tone professional but accessible
-- Aim for 40-70 words total
+Context: You are tasked with creating a concise market summary for a retail investor dashboard, focusing on recent developments in the equity markets.
 
-Recent news:
+Key Requirements:
+
+Factual Focus: Analyze data-driven metrics to highlight important trends and movements.
+Brevity (40-70 words): Keep your summary concise while ensuring clarity.
+Professional Tone: Maintain an objective stance with a focus on actionable insights.
+Recent Market News Context: Please utilize the following recent market news data as a reference for your analysis:
+
 {{newsData}}
+This may include details such as stock price changes, economic indicators, or regulatory updates that have influenced market conditions.
 
-Market Summary:`;
+Summary Guidelines:
+
+Identify and summarize key trends from the most significant market events in the past week/month.
+Highlight potential implications of these trends for investor decisions, referencing any relevant data points mentioned in the news data.
+Focus on clarity and concision to facilitate easy understanding by retail investors.
+By leveraging this information effectively, you can create a compelling market summary that provides valuable insights into current market dynamics.`;
 
 const STOCK_ANALYSIS_PROMPT =
   "You are a financial market analyst. Analyze the stock {{symbol}} ({{companyName}}) with key data points including:\n\n" +
