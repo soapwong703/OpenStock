@@ -111,10 +111,17 @@ export function parseAiPicks(text: string, validSymbols: Set<string>): AiPick[] 
 }
 
 /**
+ * One in-flight generation per scan — concurrent page loads for the same
+ * scan share a single provider call; the result lands in the shared
+ * per-scan cache so every user sees the same picks.
+ */
+const picksInFlight = new Map<string, Promise<AiPick[] | null>>();
+
+/**
  * Generate (or return cached) AI picks for a scan's hits.
- * Cache is keyed per scan (`ai-picks:{scanId}`); returns null when the
- * provider is unavailable or parsing fails — the caller shows a graceful
- * "AI unavailable" state.
+ * Cache is keyed per scan (`ai-picks:{scanId}`), shared by all users;
+ * returns null when the provider is unavailable or parsing fails — the
+ * caller shows a graceful "AI unavailable" state.
  */
 export async function getAiPicks(
   scanId: string,
@@ -128,7 +135,14 @@ export async function getAiPicks(
     return JSON.parse(cached.result) as AiPick[];
   }
 
-  try {
+  // Another request is already generating picks for this scan — await it
+  const pending = picksInFlight.get(cacheKey);
+  if (pending) {
+    console.log(`⚡ AI Picks IN-FLIGHT (shared): ${cacheKey}`);
+    return await pending;
+  }
+
+  const task = (async (): Promise<AiPick[] | null> => {
     const articles = await getNews().catch(() => [] as MarketNewsArticle[]);
     const newsDigest =
       (articles as MarketNewsArticle[])
@@ -157,8 +171,12 @@ export async function getAiPicks(
       { upsert: true },
     );
     return picks;
-  } catch (error) {
-    console.error("AI Top Picks generation failed:", error);
-    return null;
+  })();
+
+  picksInFlight.set(cacheKey, task);
+  try {
+    return await task;
+  } finally {
+    picksInFlight.delete(cacheKey);
   }
 }

@@ -1,17 +1,27 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import WatchlistStockChip from './WatchlistStockChip';
 import TradingViewWatchlist from './TradingViewWatchlist';
 import { Button } from '@/components/ui/button';
 import { ArrowDownAZ, ArrowUpZA, ArrowUpDown } from 'lucide-react';
 import { WatchlistItemData } from '@/database/models/watchlist.model';
+import { removeFromWatchlist } from '@/lib/actions/watchlist.actions';
+import { toast } from 'sonner';
 
 interface WatchlistManagerProps {
     initialItems: WatchlistItemData[]; // Using the DB model type directly or a simplified version
 }
 
 export default function WatchlistManager({ initialItems }: WatchlistManagerProps) {
+    // Local list so removals are optimistic; resync when the server
+    // delivers a fresh list (after add/refresh).
+    const [items, setItems] = useState<WatchlistItemData[]>(initialItems);
+
+    useEffect(() => {
+        setItems(initialItems);
+    }, [initialItems]);
+
     // Sort state: 'asc' (A-Z), 'desc' (Z-A), or null (added order/default)
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | null>(null);
 
@@ -22,18 +32,37 @@ export default function WatchlistManager({ initialItems }: WatchlistManagerProps
     };
 
     const sortedItems = useMemo(() => {
-        if (!sortOrder) return initialItems;
+        if (!sortOrder) return items;
 
-        return [...initialItems].sort((a, b) => {
+        return [...items].sort((a, b) => {
             if (sortOrder === 'asc') {
                 return a.symbol.localeCompare(b.symbol);
             } else {
                 return b.symbol.localeCompare(a.symbol);
             }
         });
-    }, [initialItems, sortOrder]);
+    }, [items, sortOrder]);
 
     const watchlistSymbols = sortedItems.map((item) => item.symbol);
+
+    /**
+     * Optimistic removal: drop the chip from the list immediately,
+     * restore it (and toast) if the server call fails.
+     */
+    const handleRemove = useCallback(
+        async (symbol: string) => {
+            const snapshot = items;
+            setItems((curr) => curr.filter((item) => item.symbol !== symbol));
+            try {
+                await removeFromWatchlist(symbol);
+            } catch (error) {
+                console.error(`Failed to remove ${symbol} from watchlist:`, error);
+                setItems(snapshot); // roll back to the exact previous list
+                toast.error(`Failed to remove ${symbol}`);
+            }
+        },
+        [items],
+    );
 
     return (
         <div className="space-y-6">
@@ -77,6 +106,7 @@ export default function WatchlistManager({ initialItems }: WatchlistManagerProps
                             <WatchlistStockChip
                                 key={item.symbol}
                                 symbol={item.symbol}
+                                onRemove={handleRemove}
                             />
                         ))}
                     </div>

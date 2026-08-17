@@ -1,19 +1,21 @@
 "use client";
 
 import React, { useState } from "react";
-import { removeFromWatchlist } from "@/lib/actions/watchlist.actions";
 import { getQuote } from "@/lib/actions/finnhub.actions";
 import { Bell, Loader2, X } from "lucide-react";
 import CreateAlertModal from "./CreateAlertModal";
 
 interface WatchlistStockChipProps {
     symbol: string;
+    /** Optimistic removal handler provided by the parent list */
+    onRemove: (symbol: string) => Promise<void>;
 }
 
-export default function WatchlistStockChip({ symbol }: WatchlistStockChipProps) {
+export default function WatchlistStockChip({ symbol, onRemove }: WatchlistStockChipProps) {
     const [price, setPrice] = useState<number>(0);
     const [modalOpen, setModalOpen] = useState(false);
     const [loadingPrice, setLoadingPrice] = useState(false);
+    const [removing, setRemoving] = useState(false);
 
     const handleBellClick = async () => {
         setLoadingPrice(true);
@@ -37,7 +39,13 @@ export default function WatchlistStockChip({ symbol }: WatchlistStockChipProps) 
     };
 
     const handleRemove = async () => {
-        await removeFromWatchlist(symbol);
+        if (removing) return;
+        setRemoving(true);
+        try {
+            await onRemove(symbol);
+        } finally {
+            setRemoving(false);
+        }
     };
 
     return (
@@ -58,11 +66,14 @@ export default function WatchlistStockChip({ symbol }: WatchlistStockChipProps) 
             </button>
 
             {/* Remove Button */}
-            <form action={handleRemove}>
-                <button type="submit" className="text-gray-400 hover:text-red-400 transition-colors p-0.5" title="Remove">
-                    <X className="w-3.5 h-3.5" />
-                </button>
-            </form>
+            <button
+                onClick={handleRemove}
+                disabled={removing}
+                className="text-gray-400 hover:text-red-400 transition-colors p-0.5 disabled:opacity-50 disabled:cursor-wait"
+                title="Remove"
+            >
+                {removing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+            </button>
 
             <CreateAlertModal
                 symbol={symbol}

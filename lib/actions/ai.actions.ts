@@ -12,7 +12,7 @@ import { connectToDatabase } from "@/database/mongoose";
 import { Cache } from "@/database/models/ai-cache.model";
 import talib from "talib";
 import { requireUserId } from "./session";
-import { assertRateLimit } from "@/lib/rate-limit";
+import { assertRateLimitUnlessAdmin } from "./roles";
 
 // ── Rate limits ─────────────────────────────────────────────────────
 
@@ -489,6 +489,14 @@ const STOCK_ANALYSIS_PROMPT =
 /**
  * Call the AI provider with DB caching (TTL 1 hour).
  */
+/**
+ * One in-flight generation per cache key — when several users miss the
+ * same key at once, they all await the SAME provider call instead of
+ * each triggering one. Cache keys are global (no userId), so every user
+ * sees the same cached output; this dedupes the miss path on top.
+ */
+const aiInFlight = new Map<string, Promise<string>>();
+
 async function callAIWithCache(
   cacheKey: string,
   buildPrompt: () => Promise<string>,
@@ -504,37 +512,52 @@ async function callAIWithCache(
       console.log(`⚡ AI Cache HIT: ${cacheKey}`);
       return cached.result;
     }
+    // Another request is already generating this key — await it
+    const pending = aiInFlight.get(cacheKey);
+    if (pending) {
+      console.log(`⚡ AI Cache IN-FLIGHT (shared): ${cacheKey}`);
+      return await pending;
+    }
   }
 
-  const prompt = await buildPrompt();
-  const result = await callAIProvider(prompt);
+  const task = (async (): Promise<string> => {
+    const prompt = await buildPrompt();
+    const result = await callAIProvider(prompt);
 
-  const trimmed = result.trim();
-  if (!trimmed) throw new Error("AI returned empty response");
+    const trimmed = result.trim();
+    if (!trimmed) throw new Error("AI returned empty response");
 
-  await Cache.findOneAndUpdate(
-    { cacheKey },
-    {
-      $set: {
-        cacheKey,
-        type: "ai",
-        result: trimmed,
-        input: JSON.stringify({
-          prompt,
-          model: config.model,
-          provider: config.name,
-          baseUrl: config.baseUrl,
-        }),
-        expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
+    await Cache.findOneAndUpdate(
+      { cacheKey },
+      {
+        $set: {
+          cacheKey,
+          type: "ai",
+          result: trimmed,
+          input: JSON.stringify({
+            prompt,
+            model: config.model,
+            provider: config.name,
+            baseUrl: config.baseUrl,
+          }),
+          expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
+        },
       },
-    },
-    { upsert: true },
-  );
+      { upsert: true },
+    );
 
-  console.log(
-    `💾 AI Cache SAVED: ${cacheKey} (${config.name}/${config.model})`,
-  );
-  return trimmed;
+    console.log(
+      `💾 AI Cache SAVED: ${cacheKey} (${config.name}/${config.model})`,
+    );
+    return trimmed;
+  })();
+
+  aiInFlight.set(cacheKey, task);
+  try {
+    return await task;
+  } finally {
+    aiInFlight.delete(cacheKey);
+  }
 }
 
 // ── Public actions ───────────────────────────────────────────────────
@@ -545,7 +568,7 @@ export async function getAIMarketSummary(
   try {
     const userId = await requireUserId();
     if (forceRefresh) {
-      await assertRateLimit({
+      await assertRateLimitUnlessAdmin(userId, {
         bucket: `ai:refresh:${userId}`,
         max: REFRESH_MAX,
         windowMs: REFRESH_WINDOW_MS,
@@ -582,7 +605,7 @@ export async function getAIStockAnalysis(
   try {
     const userId = await requireUserId();
     if (forceRefresh) {
-      await assertRateLimit({
+      await assertRateLimitUnlessAdmin(userId, {
         bucket: `ai:refresh:${userId}`,
         max: REFRESH_MAX,
         windowMs: REFRESH_WINDOW_MS,
@@ -650,7 +673,7 @@ export async function getStockTechnicalData(
   try {
     const userId = await requireUserId();
     if (forceRefresh) {
-      await assertRateLimit({
+      await assertRateLimitUnlessAdmin(userId, {
         bucket: `ai:refresh:${userId}`,
         max: REFRESH_MAX,
         windowMs: REFRESH_WINDOW_MS,
@@ -735,7 +758,7 @@ export async function askFollowUp(
 ): Promise<string> {
   try {
     const userId = await requireUserId();
-    await assertRateLimit({
+    await assertRateLimitUnlessAdmin(userId, {
       bucket: `ai:followup:${userId}`,
       max: FOLLOWUP_MAX,
       windowMs: FOLLOWUP_WINDOW_MS,
@@ -770,7 +793,7 @@ export async function getTechnicalSummary(
   try {
     const userId = await requireUserId();
     if (forceRefresh) {
-      await assertRateLimit({
+      await assertRateLimitUnlessAdmin(userId, {
         bucket: `ai:refresh:${userId}`,
         max: REFRESH_MAX,
         windowMs: REFRESH_WINDOW_MS,

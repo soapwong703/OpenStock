@@ -5,6 +5,7 @@ import { connectToDatabase } from '@/database/mongoose';
 import { ScreenerScan, type ScreenerScanData, type ScreenerHitData } from '@/database/models/screener.model';
 import { requireUserId } from './session';
 import { assertRateLimit, RateLimitError } from '@/lib/rate-limit';
+import { assertRateLimitUnlessAdmin } from './roles';
 import { persistScan } from '@/lib/screener/scan';
 import { getAiPicks, type AiPick } from '@/lib/screener/ai-picks';
 
@@ -71,7 +72,7 @@ export async function getLatestScreenerScan(): Promise<ScreenerScanData | null> 
 export async function getScreenerAiPicks(scanId: string): Promise<AiPicksResult> {
   try {
     const userId = await requireUserId();
-    await assertRateLimit({
+    await assertRateLimitUnlessAdmin(userId, {
       bucket: `ai:picks:${userId}`,
       max: AI_PICKS_MAX,
       windowMs: AI_PICKS_WINDOW_MS,
