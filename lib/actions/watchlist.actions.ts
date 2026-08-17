@@ -1,13 +1,19 @@
 'use server';
 
 import { connectToDatabase } from '@/database/mongoose';
-import { Watchlist } from '@/database/models/watchlist.model';
+import { Watchlist, type WatchlistItemData } from '@/database/models/watchlist.model';
 import { revalidatePath } from 'next/cache';
+import { requireUserId } from './session';
 
 // -- CRUD Operations --
 
-export async function addToWatchlist(userId: string, symbol: string, company: string) {
+export async function addToWatchlist(
+    symbol: string,
+    company: string,
+): Promise<WatchlistItemData> {
     try {
+        const userId = await requireUserId();
+
         await connectToDatabase();
 
         // Upsert to avoid duplicates/errors if it already exists
@@ -30,8 +36,10 @@ export async function addToWatchlist(userId: string, symbol: string, company: st
     }
 }
 
-export async function removeFromWatchlist(userId: string, symbol: string) {
+export async function removeFromWatchlist(symbol: string) {
     try {
+        const userId = await requireUserId();
+
         await connectToDatabase();
         await Watchlist.findOneAndDelete({ userId, symbol: symbol.toUpperCase() });
         revalidatePath('/watchlist');
@@ -43,7 +51,10 @@ export async function removeFromWatchlist(userId: string, symbol: string) {
     }
 }
 
-export async function getUserWatchlist(userId: string) {
+// Get the user's watchlist
+export async function getUserWatchlist(
+    userId: string,
+): Promise<WatchlistItemData[]> {
     try {
         await connectToDatabase();
         const watchlist = await Watchlist.find({ userId }).sort({ addedAt: -1 });

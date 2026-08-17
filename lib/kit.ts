@@ -1,5 +1,3 @@
-const KIT_API_URL = 'https://api.kit.com/v4';
-
 interface KitConfig {
     apiKey: string;
     apiSecret: string;
@@ -54,13 +52,9 @@ export const kit = {
     },
 
     /**
-     * Send a broadcast (Newsletter/Summary)
-     * Note: This usually creates a draft or sends to a segment. 
-     * For programmatic 1-to-1 emails, Kit is less standard than transactional providers, 
-     * usually requiring 'Sequences' or 'Tags'.
-     * 
-     * As a fallback/placeholder replacement for Nodemailer 'sendMail':
-     * We might simpler log this for now as Kit isn't a direct 1:1 SMTP replacement without setup.
+     * Send a broadcast (Newsletter/Summary).
+     * NOTE: this sends to ALL subscribers — it is for site-wide announcements
+     * only. Per-user transactional email must use Nodemailer instead.
      */
     sendBroadcast: async (subject: string, content: string) => {
         const { apiKey, apiSecret } = getConfig();
@@ -88,10 +82,11 @@ export const kit = {
                 throw new Error(JSON.stringify(error));
             }
             return await response.json();
-        } catch (error: any) {
+        } catch (error: unknown) {
             // Double check if error was thrown above or network error
-            if (error.message && error.message.includes('saved as a draft')) {
-                return { success: true, status: 'draft', message: error.message };
+            const message = error instanceof Error ? error.message : String(error);
+            if (message.includes('saved as a draft')) {
+                return { success: true, status: 'draft', message };
             }
             console.error("Kit API Error (sendBroadcast):", error);
             throw error;
@@ -102,7 +97,7 @@ export const kit = {
      * List subscribers from Kit (for verification/logging)
      */
     listSubscribers: async () => {
-        const { apiKey, apiSecret } = getConfig();
+        const { apiSecret } = getConfig();
         try {
             const response = await fetch(`https://api.convertkit.com/v3/subscribers?api_secret=${apiSecret}`, {
                 method: 'GET',

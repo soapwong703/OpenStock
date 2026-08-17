@@ -23,16 +23,15 @@ export default async function WatchlistPage() {
     const userId = session.user.id;
 
     // Parallel data fetching
-    const [watchlistItems, alerts, news] = await Promise.all([
+    const [watchlistItems, alerts] = await Promise.all([
         getUserWatchlist(userId),
         getUserAlerts(userId),
-        getNews() // Initial news fetch
     ]);
 
-    const watchlistSymbols = watchlistItems.map((item: any) => item.symbol);
+    const watchlistSymbols = watchlistItems.map((item) => item.symbol);
 
-    // Fallback news if watchlist has items
-    const relevantNews = watchlistSymbols.length > 0 ? await getNews(watchlistSymbols) : news;
+    // Fetch news for watchlist symbols when present; otherwise general market news
+    const relevantNews = await getNews(watchlistSymbols.length > 0 ? watchlistSymbols : undefined);
 
     return (
         <div className="min-h-screen bg-black text-gray-100 p-6 md:p-8">
@@ -53,7 +52,7 @@ export default async function WatchlistPage() {
                 {/* Main Content - Watchlist Table */}
                 <div className="lg:col-span-3 space-y-8">
                     <div className="space-y-6">
-                        <WatchlistManager initialItems={watchlistItems} userId={userId} />
+                        <WatchlistManager initialItems={watchlistItems} />
                     </div>
 
                     {/* News Section */}

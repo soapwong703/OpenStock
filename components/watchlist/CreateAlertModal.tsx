@@ -10,7 +10,6 @@ import { createAlert } from "@/lib/actions/alert.actions";
 import { toast } from "sonner"; // Assuming sonner is available or use existing toast
 
 interface CreateAlertModalProps {
-    userId: string;
     symbol: string;
     currentPrice: number;
     companyName?: string; // Optional prop for better display
@@ -22,7 +21,6 @@ interface CreateAlertModalProps {
 }
 
 export default function CreateAlertModal({
-    userId,
     symbol,
     currentPrice,
     companyName = "",
@@ -49,13 +47,18 @@ export default function CreateAlertModal({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const parsedPrice = parseFloat(targetPrice);
+        if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+            toast.error("Please enter a valid positive price");
+            return;
+        }
         setLoading(true);
         try {
             await createAlert({
-                userId,
                 symbol,
-                targetPrice: parseFloat(targetPrice),
+                targetPrice: parsedPrice,
                 condition,
+                name: alertName.trim() || undefined,
             });
             toast.success("Alert created successfully");
             setOpen?.(false);
@@ -120,7 +123,7 @@ export default function CreateAlertModal({
                     {/* Condition */}
                     <div className="grid gap-2">
                         <Label className="text-gray-400 text-sm font-medium">Condition</Label>
-                        <Select value={condition} onValueChange={(val: any) => setCondition(val)}>
+                        <Select value={condition} onValueChange={(val) => setCondition(val as "ABOVE" | "BELOW")}>
                             <SelectTrigger className="bg-[#1C1C1F] border-gray-800 text-gray-200 hover:border-gray-700 transition-colors">
                                 <SelectValue />
                             </SelectTrigger>

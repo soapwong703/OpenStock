@@ -9,14 +9,23 @@ import WatchlistButton from "@/components/WatchlistButton";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import { removeFromWatchlist } from "@/lib/actions/watchlist.actions";
 
+interface WatchlistRow {
+    symbol: string;
+    name: string;
+    logo?: string;
+    price: number;
+    change: number;
+    changePercent: number;
+    marketCap?: number;
+}
+
 interface WatchlistTableProps {
-    data: any[];
-    userId: string;
+    data: WatchlistRow[];
     onRefresh?: () => void;
 }
 
-export default function WatchlistTable({ data, userId, onRefresh }: WatchlistTableProps) {
-    const [stocks, setStocks] = useState(data);
+export default function WatchlistTable({ data, onRefresh }: WatchlistTableProps) {
+    const [stocks, setStocks] = useState<WatchlistRow[]>(data);
 
     useEffect(() => {
         // Initial set if prop changes
@@ -84,7 +93,7 @@ export default function WatchlistTable({ data, userId, onRefresh }: WatchlistTab
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                    {stocks.map((stock: any) => {
+                    {stocks.map((stock: WatchlistRow) => {
                         const isPositive = stock.change >= 0;
                         return (
                             <tr key={stock.symbol} className="hover:bg-white/5 transition-colors group">
@@ -124,12 +133,11 @@ export default function WatchlistTable({ data, userId, onRefresh }: WatchlistTab
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-gray-400 font-medium">
-                                    {formatNumber(stock.marketCap)}
+                                    {formatNumber(stock.marketCap ?? 0)}
                                 </td>
                                 <td className="px-6 py-4 text-right">
                                     <div className="flex items-center justify-end space-x-3 opacity-80 group-hover:opacity-100 transition-opacity">
                                         <CreateAlertModal
-                                            userId={userId}
                                             symbol={stock.symbol}
                                             currentPrice={stock.price}
                                             onAlertCreated={onRefresh}
@@ -148,9 +156,9 @@ export default function WatchlistTable({ data, userId, onRefresh }: WatchlistTab
                                                 showTrashIcon={false}
                                                 onWatchlistChange={async (sym, added) => {
                                                     if (!added) {
-                                                        await removeFromWatchlist(userId, sym);
+                                                        await removeFromWatchlist(sym);
                                                         // Update local list faster than full page refresh if you want
-                                                        setStocks((curr: any[]) => curr.filter((s: any) => s.symbol !== sym));
+                                                        setStocks((curr: WatchlistRow[]) => curr.filter((s) => s.symbol !== sym));
                                                         if (onRefresh) onRefresh();
                                                     }
                                                 }}

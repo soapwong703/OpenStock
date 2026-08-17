@@ -1,16 +1,16 @@
 services:
-  openstock:
-    build:
-      context: .
-      extra_hosts:
-        - "mongodb:host-gateway"
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    restart: unless-stopped
-    depends_on:
-      - mongodb
+  # openstock:
+  #   build:
+  #     context: .
+  #     extra_hosts:
+  #       - "mongodb:host-gateway"
+  #   ports:
+  #     - "3000:3000"
+  #   env_file:
+  #     - .env
+  #   restart: unless-stopped
+  #   depends_on:
+  #     - mongodb
 
   mongodb:
     image: mongo:7

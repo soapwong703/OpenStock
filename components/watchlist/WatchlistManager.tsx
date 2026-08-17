@@ -5,14 +5,13 @@ import WatchlistStockChip from './WatchlistStockChip';
 import TradingViewWatchlist from './TradingViewWatchlist';
 import { Button } from '@/components/ui/button';
 import { ArrowDownAZ, ArrowUpZA, ArrowUpDown } from 'lucide-react';
-import { WatchlistItem } from '@/database/models/watchlist.model';
+import { WatchlistItemData } from '@/database/models/watchlist.model';
 
 interface WatchlistManagerProps {
-    initialItems: WatchlistItem[]; // Using the DB model type directly or a simplified version
-    userId: string;
+    initialItems: WatchlistItemData[]; // Using the DB model type directly or a simplified version
 }
 
-export default function WatchlistManager({ initialItems, userId }: WatchlistManagerProps) {
+export default function WatchlistManager({ initialItems }: WatchlistManagerProps) {
     // Sort state: 'asc' (A-Z), 'desc' (Z-A), or null (added order/default)
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | null>(null);
 
@@ -78,7 +77,6 @@ export default function WatchlistManager({ initialItems, userId }: WatchlistMana
                             <WatchlistStockChip
                                 key={item.symbol}
                                 symbol={item.symbol}
-                                userId={userId}
                             />
                         ))}
                     </div>

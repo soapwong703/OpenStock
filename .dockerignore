@@ -1,0 +1,29 @@
+# Dependencies
+node_modules
+
+# Next.js build output
+.next
+out
+
+# Environment & secrets — never bake into image layers
+.env
+.env.*
+!.env.example
+
+# VCS & IDE
+.git
+.gitignore
+.idea
+.vscode
+
+# Tests & tooling not needed in the image
+__tests__
+scripts
+*.log
+.DS_Store
+
+# Local docs/artifacts
+*.md
+Dockerfile
+.dockerignore
+tsconfig.tsbuildinfo

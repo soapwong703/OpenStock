@@ -1,31 +1,37 @@
-# Use official Node.js 20 Alpine image as base
-FROM node:20-alpine
+# syntax=docker/dockerfile:1
 
-# Set working directory
+# ── Stage 1: dependencies ────────────────────────────────────────────
+# talib is a native module (node-gyp) — needs a full toolchain to compile.
+FROM node:20-alpine AS deps
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN apk add --no-cache python3 make g++ \
+    && npm ci
 
-# Copy package.json and package-lock.json to leverage Docker cache
-COPY package*.json ./
-# Uncomment the next line if you use pnpm and have pnpm-lock.yaml
-# COPY pnpm-lock.yaml ./
-
-# Install dependencies (choose npm or pnpm)
-RUN npm install
-# If using pnpm, replace with:
-# RUN npm install -g pnpm && pnpm install
-
-# Copy all project files
+# ── Stage 2: build ───────────────────────────────────────────────────
+FROM node:20-alpine AS builder
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-
-# Build the Next.js application
 RUN npm run build
-# Or if using pnpm:
-# RUN pnpm run build
 
-# Expose the port Next.js runs on
+# ── Stage 3: production runtime ──────────────────────────────────────
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Non-root user — least privilege in the container
+RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
+
+COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/next.config.ts ./next.config.ts
+COPY --from=builder /app/node_modules ./node_modules
+
+USER nextjs
 EXPOSE 3000
 
-# Start the Next.js production server
 CMD ["npm", "start"]
-# Or if using pnpm:
-# CMD ["pnpm", "start"]

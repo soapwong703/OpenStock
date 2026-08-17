@@ -9,7 +9,6 @@ interface WatchlistButtonProps {
     isInWatchlist: boolean;
     showTrashIcon?: boolean;
     type?: "button" | "icon";
-    userId?: string; // Made optional for backward compat, but required for actions
     onWatchlistChange?: (symbol: string, added: boolean) => void;
 }
 
@@ -19,7 +18,6 @@ const WatchlistButton = ({
     isInWatchlist,
     showTrashIcon = false,
     type = "button",
-    userId,
     onWatchlistChange,
 }: WatchlistButtonProps) => {
     const [added, setAdded] = useState<boolean>(!!isInWatchlist);
@@ -33,25 +31,17 @@ const WatchlistButton = ({
     const handleClick = async (e: React.MouseEvent) => {
         e.preventDefault(); // Prevent link navigation if inside a link
 
-        if (!userId && !onWatchlistChange) {
-            console.error("WatchlistButton: userId or onWatchlistChange is required");
-            toast.error("Please sign in to modify watchlist");
-            return;
-        }
-
         const next = !added;
         setAdded(next); // Optimistic update
         setLoading(true);
 
         try {
-            if (userId) {
-                if (next) {
-                    await addToWatchlist(userId, symbol, company);
-                    toast.success(`${symbol} added to watchlist`);
-                } else {
-                    await removeFromWatchlist(userId, symbol);
-                    toast.success(`${symbol} removed from watchlist`);
-                }
+            if (next) {
+                await addToWatchlist(symbol, company);
+                toast.success(`${symbol} added to watchlist`);
+            } else {
+                await removeFromWatchlist(symbol);
+                toast.success(`${symbol} removed from watchlist`);
             }
 
             // Call external handler if provided (e.g. for UI refresh)

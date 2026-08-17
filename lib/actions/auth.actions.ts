@@ -3,9 +3,62 @@
 import { auth } from "@/lib/better-auth/auth";
 import { inngest } from "@/lib/inngest/client";
 import { headers } from "next/headers";
+import { assertRateLimit, RateLimitError } from "@/lib/rate-limit";
+import { getClientIp } from "./session";
+
+const SIGNUP_EMAIL_MAX = 5;
+const SIGNUP_EMAIL_WINDOW_MS = 60 * 60 * 1000; // per email / hour
+const SIGNUP_IP_MAX = 20;
+const SIGNUP_IP_WINDOW_MS = 60 * 60 * 1000; // per IP / hour
+const SIGNIN_EMAIL_MAX = 10;
+const SIGNIN_EMAIL_WINDOW_MS = 5 * 60 * 1000;
+const SIGNIN_IP_MAX = 30;
+const SIGNIN_IP_WINDOW_MS = 5 * 60 * 1000;
+const RESET_EMAIL_MAX = 5;
+const RESET_EMAIL_WINDOW_MS = 15 * 60 * 1000;
+
+async function enforceAuthLimits(opts: {
+  scope: "signup" | "signin" | "reset";
+  email: string;
+}): Promise<void> {
+  const ip = await getClientIp();
+  const normalizedEmail = opts.email.trim().toLowerCase();
+
+  if (opts.scope === "signup") {
+    await assertRateLimit({
+      bucket: `signup:email:${normalizedEmail}`,
+      max: SIGNUP_EMAIL_MAX,
+      windowMs: SIGNUP_EMAIL_WINDOW_MS,
+    });
+    await assertRateLimit({
+      bucket: `signup:ip:${ip}`,
+      max: SIGNUP_IP_MAX,
+      windowMs: SIGNUP_IP_WINDOW_MS,
+    });
+  } else if (opts.scope === "signin") {
+    await assertRateLimit({
+      bucket: `signin:email:${normalizedEmail}`,
+      max: SIGNIN_EMAIL_MAX,
+      windowMs: SIGNIN_EMAIL_WINDOW_MS,
+    });
+    await assertRateLimit({
+      bucket: `signin:ip:${ip}`,
+      max: SIGNIN_IP_MAX,
+      windowMs: SIGNIN_IP_WINDOW_MS,
+    });
+  } else {
+    await assertRateLimit({
+      bucket: `reset:email:${normalizedEmail}`,
+      max: RESET_EMAIL_MAX,
+      windowMs: RESET_EMAIL_WINDOW_MS,
+    });
+  }
+}
 
 export const signUpWithEmail = async ({ email, password, fullName, country, investmentGoals, riskTolerance, preferredIndustry }: SignUpFormData) => {
     try {
+        await enforceAuthLimits({ scope: "signup", email });
+
         const response = await auth.api.signUpEmail({ body: { email, password, name: fullName } })
 
         if (response) {
@@ -24,6 +77,9 @@ export const signUpWithEmail = async ({ email, password, fullName, country, inve
 
         return { success: true, data: response }
     } catch (e) {
+        if (e instanceof RateLimitError) {
+            return { success: false, error: e.message }
+        }
         console.log('Sign up failed', e)
         return { success: false, error: 'Sign up failed' }
     }
@@ -31,6 +87,8 @@ export const signUpWithEmail = async ({ email, password, fullName, country, inve
 
 export const signInWithEmail = async ({ email, password }: SignInFormData) => {
     try {
+        await enforceAuthLimits({ scope: "signin", email });
+
         const response = await auth.api.signInEmail({ body: { email, password } })
 
         // Update lastActiveAt
@@ -53,6 +111,9 @@ export const signInWithEmail = async ({ email, password }: SignInFormData) => {
 
         return { success: true, data: response }
     } catch (e) {
+        if (e instanceof RateLimitError) {
+            return { success: false, error: e.message }
+        }
         console.log('Sign in failed', e)
         return { success: false, error: 'Sign in failed' }
     }
@@ -64,6 +125,8 @@ export const requestPasswordResetEmail = async ({ email }: { email: string }) =>
     }
 
     try {
+        await enforceAuthLimits({ scope: "reset", email });
+
         const configuredBaseUrl = process.env.BETTER_AUTH_URL;
         const baseUrl = configuredBaseUrl || (
             process.env.NODE_ENV !== 'production' ? 'http://localhost:3000' : null
@@ -85,6 +148,9 @@ export const requestPasswordResetEmail = async ({ email }: { email: string }) =>
 
         return { success: true }
     } catch (e) {
+        if (e instanceof RateLimitError) {
+            return { success: false, error: e.message }
+        }
         console.log('Password reset request failed', e)
         return { success: false, error: 'Unable to send password reset email.' }
     }

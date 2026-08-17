@@ -4,9 +4,10 @@ import React from "react";
 import { Trash2, TrendingUp, Bell } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { deleteAlert } from "@/lib/actions/alert.actions";
+import type { AlertData } from "@/database/models/alert.model";
 
 interface AlertsPanelProps {
-    alerts: any[];
+    alerts: AlertData[];
     onRefresh?: () => void;
 }
 

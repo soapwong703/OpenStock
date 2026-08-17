@@ -16,6 +16,8 @@ export interface AIProviderConfig {
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** Providers that refuse requests without an API key fail fast locally */
+  requiresKey: boolean;
 }
 
 /**
@@ -32,6 +34,7 @@ export function getProviderConfig(provider?: AIProviderName): AIProviderConfig {
         apiKey: process.env.MINIMAX_API_KEY || "",
         baseUrl: process.env.MINIMAX_BASE_URL || "https://api.minimax.io/v1",
         model: process.env.MINIMAX_MODEL || "MiniMax-M2.7",
+        requiresKey: true,
       };
 
     case "siray":
@@ -40,6 +43,7 @@ export function getProviderConfig(provider?: AIProviderName): AIProviderConfig {
         apiKey: process.env.SIRAY_API_KEY || "",
         baseUrl: "https://api.siray.ai/v1",
         model: "siray-1.0-ultra",
+        requiresKey: true,
       };
 
     case "ollama":
@@ -48,6 +52,7 @@ export function getProviderConfig(provider?: AIProviderName): AIProviderConfig {
         apiKey: process.env.OLLAMA_API_KEY || "",
         baseUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1",
         model: process.env.OLLAMA_MODEL || "llama3.2",
+        requiresKey: false, // local model — no key required by default
       };
 
     case "gemini":
@@ -57,6 +62,7 @@ export function getProviderConfig(provider?: AIProviderName): AIProviderConfig {
         apiKey: process.env.GEMINI_API_KEY || "",
         baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
         model: process.env.GEMINI_MODEL || "gemini-2.5-flash-lite",
+        requiresKey: true,
       };
   }
 }
@@ -109,6 +115,10 @@ async function callOpenAICompatible(
   prompt: string,
   config: AIProviderConfig,
 ): Promise<string> {
+  if (config.requiresKey && !config.apiKey) {
+    throw new Error(`${config.name.toUpperCase()}_API_KEY is not set`);
+  }
+
   const url = `${config.baseUrl}/chat/completions`;
 
   const headers: Record<string, string> = {

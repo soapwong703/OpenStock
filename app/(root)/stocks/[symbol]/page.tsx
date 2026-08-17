@@ -41,7 +41,6 @@ export default async function StockDetails({ params }: StockDetailsPageProps) {
           symbol={symbol.toUpperCase()}
           company={symbol.toUpperCase()}
           isInWatchlist={isInWatchlist}
-          userId={userId}
           type="icon"
         />
       </div>

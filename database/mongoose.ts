@@ -2,17 +2,26 @@ import mongoose from "mongoose";
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
-// FIX: Set Google DNS and force IPv4 to avoid querySrv ECONNREFUSED
+// Prefer IPv4 for Atlas SRV lookups; avoids some resolver ECONNREFUSED cases.
+// NOTE: deliberately NOT overriding dns.setServers — pinning Google DNS
+// process-wide breaks on networks where 8.8.8.8 is unreachable and affects
+// every outbound request the server makes (market data, AI, TradingView).
 import dns from 'dns';
 try {
-    // This is often more effective than setServers for Node 17+
     if (dns.setDefaultResultOrder) {
         dns.setDefaultResultOrder('ipv4first');
     }
-    dns.setServers(['8.8.8.8']);
-    console.log('MongoDB: Custom DNS settings applied');
 } catch (e) {
-    console.error('Failed to set custom DNS:', e);
+    console.error('Failed to set DNS result order:', e);
+}
+
+/** Strip credentials from a MongoDB URI before it ever reaches logs. */
+function sanitizeMongoUri(uri: string): string {
+    try {
+        return uri.replace(/\/\/([^@/]+)@/, '//***@');
+    } catch {
+        return '<mongodb-uri>';
+    }
 }
 
 declare global {
@@ -47,6 +56,6 @@ export const connectToDatabase = async () => {
         throw err;
     }
 
-    console.log(`MongoDB Connected ${MONGODB_URI} in ${process.env.NODE_ENV}`);
+    console.log(`MongoDB Connected ${sanitizeMongoUri(MONGODB_URI)} in ${process.env.NODE_ENV}`);
     return cached.conn;
-}
+};

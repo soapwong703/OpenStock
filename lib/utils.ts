@@ -97,7 +97,7 @@ export const formatArticle = (
     related: isCompanyNews ? symbol! : article.related || '',
 });
 
-export const formatChangePercent = (changePercent?: number) => {
+export const formatChangePercent = (changePercent?: number | null) => {
     if (changePercent === undefined || changePercent === null) return '';
     const sign = changePercent > 0 ? '+' : '';
     return `${sign}${changePercent.toFixed(2)}%`;
@@ -120,10 +120,10 @@ export const formatPrice = (price: number) => {
 export const formatCurrency = formatPrice;
 
 export function formatNumber(num: number): string {
-    // If number is small (likely already in millions from Finnhub), multiply by 1M to get actual value
-    // Typical mega-cap is > 100B. 100B in millions is 100,000.
-    // If we assume typical market cap input IS millions:
-    const value = num * 1000000;
+    // Finnhub reports market cap in millions (e.g. 2800 = 2.8T is actually 2,800,000
+    // million-dollars → $2.8T). Accept BOTH conventions: small inputs are treated
+    // as millions, values that already look like full USD are formatted as-is.
+    const value = num > 0 && num < 1e6 ? num * 1e6 : num;
 
     if (value >= 1e12) return (value / 1e12).toFixed(2) + 'T';
     if (value >= 1e9) return (value / 1e9).toFixed(2) + 'B';
@@ -140,11 +140,6 @@ export const formatDateToday = new Date().toLocaleDateString('en-US', {
     timeZone: 'UTC',
 });
 
-
-export const getAlertText = (alert: Alert) => {
-    const condition = alert.alertType === 'upper' ? '>' : '<';
-    return `Price ${condition} ${formatPrice(alert.threshold)}`;
-};
 
 export const getFormattedTodayDate = () => new Date().toLocaleDateString('en-US', {
     weekday: 'long',

@@ -11,6 +11,15 @@ import type { YahooBar } from "@/lib/actions/yahoo-finance.actions";
 import { connectToDatabase } from "@/database/mongoose";
 import { Cache } from "@/database/models/ai-cache.model";
 import talib from "talib";
+import { requireUserId } from "./session";
+import { assertRateLimit } from "@/lib/rate-limit";
+
+// ── Rate limits ─────────────────────────────────────────────────────
+
+const FOLLOWUP_MAX = 15; // follow-up questions per user
+const FOLLOWUP_WINDOW_MS = 5 * 60 * 1000;
+const REFRESH_MAX = 10; // cache-bypassing refreshes per user
+const REFRESH_WINDOW_MS = 5 * 60 * 1000;
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -46,6 +55,7 @@ export interface TechnicalIndicators {
 
 /** Public wrapper to get cached bars for chart display. */
 export async function getChartBars(symbol: string): Promise<YahooBar[] | null> {
+  await requireUserId();
   return getCachedYahooBars(symbol);
 }
 
@@ -71,14 +81,21 @@ async function getCachedYahooBars(symbol: string): Promise<YahooBar[] | null> {
   if (!bars) return null;
 
   // ── Persist to cache with 1-day TTL ──────────────────────────────────
-  await Cache.deleteOne({ cacheKey });
-  await Cache.create({
-    cacheKey,
-    type: "yahoo-bars",
-    result: JSON.stringify(bars),
-    input: JSON.stringify({ symbol }),
-    expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
-  });
+  // Atomic upsert — concurrent requests for the same symbol cannot race
+  // into duplicate external fetches.
+  await Cache.findOneAndUpdate(
+    { cacheKey },
+    {
+      $set: {
+        cacheKey,
+        type: "yahoo-bars",
+        result: JSON.stringify(bars),
+        input: JSON.stringify({ symbol }),
+        expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
+      },
+    },
+    { upsert: true },
+  );
 
   console.log(`💾 Yahoo Bars Cache SAVED: ${cacheKey} (1d TTL)`);
   return bars;
@@ -489,26 +506,30 @@ async function callAIWithCache(
     }
   }
 
-  await Cache.deleteOne({ cacheKey });
-
   const prompt = await buildPrompt();
   const result = await callAIProvider(prompt);
 
   const trimmed = result.trim();
   if (!trimmed) throw new Error("AI returned empty response");
 
-  await Cache.create({
-    cacheKey,
-    type: "ai",
-    result: trimmed,
-    input: JSON.stringify({
-      prompt,
-      model: config.model,
-      provider: config.name,
-      baseUrl: config.baseUrl,
-    }),
-    expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
-  });
+  await Cache.findOneAndUpdate(
+    { cacheKey },
+    {
+      $set: {
+        cacheKey,
+        type: "ai",
+        result: trimmed,
+        input: JSON.stringify({
+          prompt,
+          model: config.model,
+          provider: config.name,
+          baseUrl: config.baseUrl,
+        }),
+        expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
+      },
+    },
+    { upsert: true },
+  );
 
   console.log(
     `💾 AI Cache SAVED: ${cacheKey} (${config.name}/${config.model})`,
@@ -522,6 +543,14 @@ export async function getAIMarketSummary(
   forceRefresh = false,
 ): Promise<string> {
   try {
+    const userId = await requireUserId();
+    if (forceRefresh) {
+      await assertRateLimit({
+        bucket: `ai:refresh:${userId}`,
+        max: REFRESH_MAX,
+        windowMs: REFRESH_WINDOW_MS,
+      });
+    }
     return await callAIWithCache(
       "market-summary",
       async () => {
@@ -551,6 +580,14 @@ export async function getAIStockAnalysis(
   forceRefresh = false,
 ): Promise<string> {
   try {
+    const userId = await requireUserId();
+    if (forceRefresh) {
+      await assertRateLimit({
+        bucket: `ai:refresh:${userId}`,
+        max: REFRESH_MAX,
+        windowMs: REFRESH_WINDOW_MS,
+      });
+    }
     const sym = symbol.toUpperCase();
 
     return await callAIWithCache(
@@ -611,6 +648,14 @@ export async function getStockTechnicalData(
 ): Promise<TechnicalIndicators | null> {
   const cacheKey = `tech-data:${symbol.toUpperCase()}`;
   try {
+    const userId = await requireUserId();
+    if (forceRefresh) {
+      await assertRateLimit({
+        bucket: `ai:refresh:${userId}`,
+        max: REFRESH_MAX,
+        windowMs: REFRESH_WINDOW_MS,
+      });
+    }
     // Check cache (unless forcing refresh)
     await connectToDatabase();
     if (!forceRefresh) {
@@ -651,23 +696,25 @@ export async function getStockTechnicalData(
       result.macd === null
     ) {
       console.warn(
-        `⚠️ Tech Data unavailable for ${symbol}: all indicators null (check Alpaca keys / data feed)`,
+        `⚠️ Tech Data unavailable for ${symbol}: all indicators null (check market data feed / API keys)`,
       );
       return null;
     }
 
-    // Delete stale entry, then persist
-    await Cache.deleteOne({ cacheKey });
-    await Cache.create({
-      cacheKey,
-      type: "tech-indicators",
-      result: JSON.stringify(result),
-      input: JSON.stringify({
-        provider: "alpaca",
-        baseUrl: "https://data.alpaca.markets/v2",
-      }),
-      expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
-    });
+    // Atomic upsert — resets the TTL without racing concurrent requests
+    await Cache.findOneAndUpdate(
+      { cacheKey },
+      {
+        $set: {
+          cacheKey,
+          type: "tech-indicators",
+          result: JSON.stringify(result),
+          input: JSON.stringify({ source: "yahoo-finance" }),
+          expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 1 day
+        },
+      },
+      { upsert: true },
+    );
 
     console.log(`💾 Tech Data Cache SAVED: ${cacheKey}`);
     return result;
@@ -687,6 +734,13 @@ export async function askFollowUp(
   question: string,
 ): Promise<string> {
   try {
+    const userId = await requireUserId();
+    await assertRateLimit({
+      bucket: `ai:followup:${userId}`,
+      max: FOLLOWUP_MAX,
+      windowMs: FOLLOWUP_WINDOW_MS,
+    });
+
     const prompt =
       "You are a financial market analyst.\n\n" +
       (context
@@ -714,6 +768,14 @@ export async function getTechnicalSummary(
   forceRefresh = false,
 ): Promise<string> {
   try {
+    const userId = await requireUserId();
+    if (forceRefresh) {
+      await assertRateLimit({
+        bucket: `ai:refresh:${userId}`,
+        max: REFRESH_MAX,
+        windowMs: REFRESH_WINDOW_MS,
+      });
+    }
     const sym = symbol.toUpperCase();
 
     return await callAIWithCache(

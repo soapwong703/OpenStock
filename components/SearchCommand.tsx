@@ -34,7 +34,6 @@ export default function SearchCommand({ renderAs = 'button', label = 'Add stock'
         setLoading(true)
         try {
             const results = await searchStocks(searchTerm.trim());
-            console.log("🚀 ~ handleSearch ~ results:", results)
             setStocks(results);
         } catch {
             setStocks([])

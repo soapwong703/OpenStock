@@ -7,6 +7,15 @@ export interface WatchlistItem extends Document {
     addedAt: Date;
 }
 
+/** Plain (non-Document) shape returned to server-action callers. */
+export interface WatchlistItemData {
+    _id: string;
+    userId: string;
+    symbol: string;
+    company: string;
+    addedAt: Date;
+}
+
 const WatchlistSchema = new Schema<WatchlistItem>(
     {
         userId: { type: String, required: true, index: true },
