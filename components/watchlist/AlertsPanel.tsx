@@ -52,7 +52,7 @@ export default function AlertsPanel({ alerts, onRefresh }: AlertsPanelProps) {
                                         Condition: Price {alert.condition.toLowerCase()} {formatCurrency(alert.targetPrice)}
                                     </div>
                                     <div className="text-[10px] text-gray-500 mt-1">
-                                        Active until {new Date(new Date(alert.createdAt).getTime() + 90 * 24 * 60 * 60 * 1000).toLocaleDateString()}
+                                        Active until {new Date(new Date(alert.createdAt).getTime() + 90 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { timeZone: "UTC" })}
                                     </div>
                                 </div>
                                 <div className="flex flex-col space-y-2">

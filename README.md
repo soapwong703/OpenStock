@@ -260,7 +260,9 @@ Hosted (MongoDB Atlas):
 
 ```env
 # Core
-NODE_ENV=development
+# NOTE: do NOT set NODE_ENV — Next.js manages it (dev/build/start set it).
+# Setting NODE_ENV=development in .env or your shell breaks `next build`
+# (see vercel/next.js#56481).
 
 # Database (Atlas)
 MONGODB_URI=mongodb+srv://<user>:<pass>@<cluster>/<db>?retryWrites=true&w=majority
@@ -308,7 +310,7 @@ Local (Docker Compose) MongoDB:
 
 ```env
 # Core
-NODE_ENV=development
+# NOTE: do NOT set NODE_ENV — Next.js manages it (see the Atlas example).
 
 # Database (Docker)
 MONGODB_URI=mongodb://root:example@mongodb:27017/openstock?authSource=admin

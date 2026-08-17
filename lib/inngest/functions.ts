@@ -7,6 +7,8 @@ import { getNews } from "@/lib/actions/finnhub.actions";
 import { getFormattedTodayDate } from "@/lib/utils";
 import { callAIProviderWithFallback } from "@/lib/ai-provider";
 import type { AlertData } from "@/database/models/alert.model";
+import type { ScanResult } from "@/database/models/screener.model";
+import type { UniverseRefreshResult } from "@/lib/market/universe";
 
 function getAppBaseUrl(): string {
     return process.env.BETTER_AUTH_URL || "http://localhost:3000";
@@ -347,8 +349,7 @@ export const checkStockAlerts = inngest.createFunction(
 export const checkInactiveUsers = inngest.createFunction(
     { id: 'check-inactive-users' },
     [{ cron: '0 10 * * *' }], // Run every day at 10 AM
-    async ({ step }) => {
-        // Step 1: Fetch Inactive Users
+    async ({ step }) => {        // Step 1: Fetch Inactive Users
         const inactiveUsers = await step.run('fetch-inactive-users', async () => {
             const { connectToDatabase } = await import("@/database/mongoose");
             const mongoose = await connectToDatabase();
@@ -423,4 +424,51 @@ export const checkInactiveUsers = inngest.createFunction(
 
         return { processed: inactiveUsers.length, ...results };
     }
+);
+
+/**
+ * Intraday screener scan: every 30 minutes during US market hours
+ * (13:00–20:00 UTC = 9:00–16:00 ET, weekdays).
+ */
+export const runScreenerScan = inngest.createFunction(
+    { id: 'run-screener-scan' },
+    [{ cron: '0,30 13-20 * * 1-5' }],
+    async ({ step }) => {
+        const result = await step.run(
+            'scan-universe',
+            async (): Promise<ScanResult> => {
+                const { persistScan } = await import('@/lib/screener/scan');
+                return await persistScan('intraday');
+            },
+        );
+
+        return {
+            success: true,
+            scanId: result.scanId,
+            scanned: result.scanned,
+            hits: result.hits.length,
+        };
+    },
+);
+
+/**
+ * Market-wide universe refresh: sweeps the full US listing in chunks
+ * (batched quotes → $10B gate → bars warm-up) so the screener scans the
+ * live market, not a hardcoded list. A full pass completes every ~1h;
+ * each run is bounded to stay well under function time limits.
+ */
+export const refreshMarketUniverse = inngest.createFunction(
+    { id: 'refresh-market-universe' },
+    [{ cron: '*/15 * * * *' }],
+    async ({ step }) => {
+        const result = await step.run(
+            'refresh-universe-chunk',
+            async (): Promise<UniverseRefreshResult> => {
+                const { refreshUniverseChunk } = await import('@/lib/market/universe');
+                return await refreshUniverseChunk();
+            },
+        );
+
+        return { success: true, ...result };
+    },
 );

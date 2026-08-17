@@ -11,6 +11,8 @@ export interface YahooQuote {
   regularMarketPrice: number | null;
   regularMarketChange: number | null;
   regularMarketChangePercent: number | null;
+  regularMarketVolume: number | null;
+  marketCap: number | null;
   shortName?: string;
   longName?: string;
 }
@@ -36,6 +38,27 @@ export interface YahooCompanyProfile {
 
 // ── Quote ───────────────────────────────────────────────────────────
 
+function toYahooQuote(raw: unknown): YahooQuote {
+  const q = raw as {
+    regularMarketPrice?: number | null;
+    regularMarketChange?: number | null;
+    regularMarketChangePercent?: number | null;
+    regularMarketVolume?: number | null;
+    marketCap?: number | null;
+    shortName?: string;
+    longName?: string;
+  };
+  return {
+    regularMarketPrice: q.regularMarketPrice ?? null,
+    regularMarketChange: q.regularMarketChange ?? null,
+    regularMarketChangePercent: q.regularMarketChangePercent ?? null,
+    regularMarketVolume: q.regularMarketVolume ?? null,
+    marketCap: q.marketCap ?? null,
+    shortName: q.shortName,
+    longName: q.longName,
+  };
+}
+
 /**
  * Fetch a real-time stock quote using Yahoo Finance.
  * Returns null on failure (no API key needed).
@@ -45,17 +68,47 @@ export async function getYahooQuote(
 ): Promise<YahooQuote | null> {
   try {
     const result = await yf.quote(symbol.toUpperCase());
-    return {
-      regularMarketPrice: result.regularMarketPrice ?? null,
-      regularMarketChange: result.regularMarketChange ?? null,
-      regularMarketChangePercent: result.regularMarketChangePercent ?? null,
-      shortName: result.shortName,
-      longName: result.longName,
-    };
+    return toYahooQuote(result);
   } catch (e) {
     console.error(`❌ Yahoo quote failed for ${symbol}:`, e);
     return null;
   }
+}
+
+const QUOTE_BATCH_SIZE = 50;
+const QUOTE_BATCH_DELAY_MS = 200;
+
+/**
+ * Fetch quotes for many symbols using batched Yahoo requests
+ * (~50 symbols per request, paced to be gentle on the API).
+ * Returns a Map keyed by UPPERCASE symbol. Symbols Yahoo drops from the
+ * response (delisted/invalid) are simply absent from the map.
+ */
+export async function getYahooQuotes(
+  symbols: string[],
+): Promise<Map<string, YahooQuote>> {
+  const quotes = new Map<string, YahooQuote>();
+
+  for (let i = 0; i < symbols.length; i += QUOTE_BATCH_SIZE) {
+    const batch = symbols.slice(i, i + QUOTE_BATCH_SIZE).map((s) => s.toUpperCase());
+    try {
+      const results = await yf.quote(batch);
+      for (const raw of results as unknown[]) {
+        const quote = toYahooQuote(raw);
+        const symbol = (raw as { symbol?: string }).symbol?.toUpperCase();
+        if (symbol && quote.regularMarketPrice != null) {
+          quotes.set(symbol, quote);
+        }
+      }
+    } catch (e) {
+      console.error(`❌ Yahoo batch quote failed for ${batch.length} symbols:`, e);
+    }
+    if (i + QUOTE_BATCH_SIZE < symbols.length) {
+      await new Promise((resolve) => setTimeout(resolve, QUOTE_BATCH_DELAY_MS));
+    }
+  }
+
+  return quotes;
 }
 
 // ── Company Profile ──────────────────────────────────────────────────

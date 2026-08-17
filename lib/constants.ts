@@ -1,6 +1,7 @@
 export const NAV_ITEMS = [
   { href: "/", label: "Dashboard" },
   { href: "/search", label: "Search" },
+  { href: "/screener", label: "Screener" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/api-docs", label: "API Docs" },
 ];
@@ -413,6 +414,29 @@ export const POPULAR_STOCK_SYMBOLS = [
   "DIDI",
   "GRAB",
   "SE",
+];
+
+export const SCREENER_UNIVERSE = [
+  // Tech / Software / Semis
+  "AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "META", "NVDA", "NFLX", "ORCL", "CRM",
+  "ADBE", "AMD", "INTC", "PYPL", "UBER", "SPOT", "XYZ", "SHOP", "SNOW", "PLTR",
+  "COIN", "RBLX", "CRWD", "NET", "OKTA", "ZM", "DASH", "ABNB", "RIVN", "NIO",
+  "BABA", "JD", "PDD", "SE", "MU", "AVGO", "QCOM", "TXN", "AMAT", "LRCX",
+  "ASML", "TSM", "SMCI", "ARM", "IBM", "CSCO", "PANW", "FTNT", "ZS", "MDB",
+  "HUBS", "TEAM", "DDOG", "WDAY", "SNAP", "PINS", "DOCU", "TWLO", "GTLB", "U",
+  "PATH", "BILL", "AKAM", "VRSN", "ANET",
+  // Financials
+  "JPM", "BAC", "C", "GS", "MS", "V", "MA", "AXP", "BLK", "COF", "SCHW",
+  // Healthcare
+  "JNJ", "PFE", "MRK", "ABBV", "LLY", "UNH", "CVS", "AMGN", "GILD", "ISRG",
+  // Energy & Materials
+  "XOM", "CVX", "COP", "OXY", "SLB", "NEM", "FCX", "HAL",
+  // Industrials
+  "BA", "CAT", "DE", "GE", "HON", "UNP", "FDX", "UPS", "LMT", "RTX",
+  // Consumer & Communication
+  "KO", "PEP", "MCD", "SBUX", "NKE", "DIS", "CMCSA", "T", "VZ", "TMUS",
+  "WMT", "COST", "HD", "TGT", "AAL", "DAL", "UAL", "LUV", "MAR", "BKNG",
+  "EBAY", "ETSY",
 ];
 
 export const NO_MARKET_NEWS =
