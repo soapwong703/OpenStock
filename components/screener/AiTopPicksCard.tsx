@@ -8,9 +8,56 @@ import type { AiPick } from "@/lib/screener/ai-picks";
 import WatchlistButton from "@/components/WatchlistButton";
 
 function confidenceClass(confidence: number): string {
-  if (confidence >= 80) return "text-emerald-400";
-  if (confidence >= 60) return "text-amber-400";
-  return "text-gray-400";
+  if (confidence >= 90) return "text-emerald-400";
+  if (confidence >= 85) return "text-teal-400";
+  if (confidence >= 75) return "text-amber-400";
+  return "text-red-400";
+}
+
+function ActionBadge({ action }: { action: AiPick["actionRecommendation"] }) {
+  if (action === "BUY_ON_BREAKOUT") {
+    return (
+      <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-400">
+        BUY ON BREAKOUT
+      </span>
+    );
+  }
+  if (action === "WATCH_FOR_RETEST") {
+    return (
+      <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-400">
+        WATCH FOR RETEST
+      </span>
+    );
+  }
+  // AVOID never reaches the list — dropped in getAiPicks (doc: <75% excluded).
+  return null;
+}
+
+const BREAKDOWN_BARS: { label: string; value: (p: AiPick) => number; max: number }[] = [
+  { label: "Catalyst", value: (p) => p.scoreBreakdown.catalystScore, max: 35 },
+  { label: "Technical", value: (p) => p.scoreBreakdown.technicalScore, max: 30 },
+  { label: "RS", value: (p) => p.scoreBreakdown.rsLeadershipScore, max: 20 },
+  { label: "Risk", value: (p) => p.scoreBreakdown.riskLiquidityScore, max: 15 },
+];
+
+function BreakdownBars({ pick }: { pick: AiPick }) {
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+      {BREAKDOWN_BARS.map((b) => {
+        const value = Math.max(0, b.value(pick));
+        const pct = Math.max(0, Math.min(100, (value / b.max) * 100));
+        return (
+          <div key={b.label} className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-[10px] uppercase tracking-wide text-gray-500">{b.label}</span>
+            <div className="h-1.5 flex-1 rounded-full bg-gray-800">
+              <div className="h-full rounded-full bg-teal-500/70" style={{ width: `${pct}%` }} />
+            </div>
+            <span className="w-7 text-right text-[10px] text-gray-400">{Math.round(value)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function AiTopPicksCard({ scanId }: { scanId: string | null }) {
@@ -63,7 +110,8 @@ export default function AiTopPicksCard({ scanId }: { scanId: string | null }) {
               AI Top Picks
             </h2>
             <p className="mt-0.5 text-xs text-gray-500">
-              LLM-rated buy opportunities from the latest scan, weighed against today&apos;s market news
+              LLM-rated buy opportunities from the latest scan — catalyst, chart setup, RS
+              leadership and risk control, weighed against today&apos;s market news
             </p>
           </div>
         </div>
@@ -96,31 +144,57 @@ export default function AiTopPicksCard({ scanId }: { scanId: string | null }) {
               {picks.map((pick, i) => (
                 <li
                   key={pick.symbol}
-                  className="flex items-center gap-4 rounded-xl border border-gray-800/60 bg-black/20 p-3 transition-colors hover:border-teal-700/50"
+                  className="rounded-xl border border-gray-800/60 bg-black/20 p-3 transition-colors hover:border-teal-700/50"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-500/10 text-sm font-bold text-teal-300">
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <Link
-                        href={`/stocks/${pick.symbol}`}
-                        className="font-mono font-semibold text-white hover:text-teal-400 transition-colors"
-                      >
-                        {pick.symbol}
-                      </Link>
-                      <span className={`text-sm font-bold ${confidenceClass(pick.confidence)}`}>
-                        {pick.confidence}% confidence
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-sm text-gray-400 line-clamp-2">{pick.reason}</p>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-500/10 text-sm font-bold text-teal-300">
+                      {i + 1}
+                    </span>
+                    <Link
+                      href={`/stocks/${pick.symbol}`}
+                      className="font-mono font-semibold text-white hover:text-teal-400 transition-colors"
+                    >
+                      {pick.symbol}
+                    </Link>
+                    <span className={`text-sm font-bold ${confidenceClass(pick.confidenceScore)}`}>
+                      {pick.confidenceScore}%
+                    </span>
+                    <ActionBadge action={pick.actionRecommendation} />
+                    <span className="ml-auto">
+                      <WatchlistButton
+                        symbol={pick.symbol}
+                        company={pick.symbol}
+                        isInWatchlist={false}
+                        type="icon"
+                      />
+                    </span>
                   </div>
-                  <WatchlistButton
-                    symbol={pick.symbol}
-                    company={pick.symbol}
-                    isInWatchlist={false}
-                    type="icon"
-                  />
+
+                  <BreakdownBars pick={pick} />
+
+                  <div className="mt-2 space-y-1 text-sm">
+                    {pick.keyCatalyst && (
+                      <p className="text-gray-300">
+                        <span className="text-gray-500">動能與催化劑</span> {pick.keyCatalyst}
+                      </p>
+                    )}
+                    {pick.entrySetup && (
+                      <p className="text-gray-300">
+                        <span className="text-gray-500">技術面位置</span> {pick.entrySetup}
+                      </p>
+                    )}
+                    <p className="text-gray-300">
+                      Stop{" "}
+                      {pick.riskControl.stopLossPrice != null
+                        ? `$${pick.riskControl.stopLossPrice.toFixed(2)}`
+                        : "—"}{" "}
+                      ({pick.riskControl.stopLossPct || "—"})
+                      {pick.riskControl.isOverextended && (
+                        <span className="ml-2 text-amber-400">⚠ Overextended</span>
+                      )}
+                    </p>
+                    <p className="text-gray-400">{pick.reasoningSummary}</p>
+                  </div>
                 </li>
               ))}
             </ol>

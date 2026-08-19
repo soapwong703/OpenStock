@@ -10,6 +10,8 @@ import {
     rsi,
     rsScore,
     percentileRank,
+    pctFrom52wHigh,
+    beta5y,
     computeScore,
 } from '@/lib/technical/indicators';
 
@@ -51,6 +53,19 @@ describe('detectStage2', () => {
                 sma200Prev: 99,
             }),
         ).toBe(true);
+    });
+
+    it('rejects when price is below the 50-day MA', () => {
+        expect(
+            detectStage2({
+                price: 108,
+                sma50: 110,
+                sma150: 105,
+                sma150Prev: 103,
+                sma200: 100,
+                sma200Prev: 99,
+            }),
+        ).toBe(false);
     });
 
     it('rejects when price is below the 150-day MA (Stage 3/4 behavior)', () => {
@@ -285,6 +300,19 @@ describe('computeScore', () => {
         ).toBe(1);
     });
 
+    it('does not credit a cross that has fallen back below (fresh but not active)', () => {
+        expect(
+            computeScore({
+                stage2: false,
+                gc20_50: { fresh: true, active: false, daysSinceCross: 1 },
+                gc50_200: { fresh: true, active: false, daysSinceCross: 1 },
+                gcRetest: false,
+                breakout: false,
+                volumeConfirmed: false,
+            }),
+        ).toBe(0);
+    });
+
     it('scores 2 for a retest alone', () => {
         expect(
             computeScore({
@@ -296,6 +324,45 @@ describe('computeScore', () => {
                 volumeConfirmed: false,
             }),
         ).toBe(2);
+    });
+
+    it('scores 1 for an unconfirmed breakout alone', () => {
+        expect(
+            computeScore({
+                stage2: false,
+                gc20_50: noGc,
+                gc50_200: noGc,
+                gcRetest: false,
+                breakout: true,
+                volumeConfirmed: false,
+            }),
+        ).toBe(1);
+    });
+
+    it('scores 3 for a volume-confirmed breakout alone', () => {
+        expect(
+            computeScore({
+                stage2: false,
+                gc20_50: noGc,
+                gc50_200: noGc,
+                gcRetest: false,
+                breakout: true,
+                volumeConfirmed: true,
+            }),
+        ).toBe(3);
+    });
+
+    it('scores 1 for volume confirmation without a breakout', () => {
+        expect(
+            computeScore({
+                stage2: false,
+                gc20_50: noGc,
+                gc50_200: noGc,
+                gcRetest: false,
+                breakout: false,
+                volumeConfirmed: true,
+            }),
+        ).toBe(1);
     });
 });
 
@@ -335,6 +402,76 @@ describe('percentileRank', () => {
 
     it('returns 50 for an empty universe', () => {
         expect(percentileRank([], 5)).toBe(50);
+    });
+});
+
+describe('pctFrom52wHigh', () => {
+    it('is negative when price is below the trailing-252-day high', () => {
+        const highs = [...Array(252).fill(100), 120];
+        expect(pctFrom52wHigh(highs, 110)).toBeCloseTo((110 / 120 - 1) * 100);
+    });
+
+    it('is 0 when price equals the high', () => {
+        const highs = Array(252).fill(100);
+        expect(pctFrom52wHigh(highs, 100)).toBe(0);
+    });
+
+    it('is positive when price breaks above the high', () => {
+        const highs = Array(252).fill(100);
+        expect(pctFrom52wHigh(highs, 105)).toBeCloseTo(5);
+    });
+
+    it('only considers the trailing 252 highs', () => {
+        // High of 200 sits 300 bars back → ignored; trailing window maxes at 100
+        const highs = [...Array(300).fill(200), ...Array(252).fill(100)];
+        expect(pctFrom52wHigh(highs, 110)).toBeCloseTo(10);
+    });
+
+    it('returns null for empty input, non-positive high, or non-positive price', () => {
+        expect(pctFrom52wHigh([], 100)).toBeNull();
+        expect(pctFrom52wHigh([0, -5], 100)).toBeNull();
+        expect(pctFrom52wHigh([100, 120], 0)).toBeNull();
+    });
+});
+
+describe('beta5y', () => {
+    // Deterministic LCG noise so the test is reproducible (no RNG state).
+    const makeRets = (seed: number, drift: number, n = 1300) => {
+        const rets: number[] = [];
+        let s = seed;
+        for (let i = 0; i < n; i++) {
+            s = (s * 1103515245 + 12345) % 2147483648;
+            rets.push(drift + ((s / 2147483648) - 0.5) * 0.02);
+        }
+        return rets;
+    };
+    const toPrices = (rets: number[]) => {
+        const prices = [100];
+        for (const r of rets) prices.push(prices[prices.length - 1] * (1 + r));
+        return prices;
+    };
+
+    const mktRets = makeRets(7, 0.0003);
+    const market = toPrices(mktRets);
+
+    it('computes beta = 2 for a symbol with twice the market return', () => {
+        expect(beta5y(toPrices(mktRets.map((r) => 2 * r)), market)).toBeCloseTo(2, 2);
+    });
+
+    it('computes beta = 1 for a symbol matching the market', () => {
+        expect(beta5y(market, market)).toBeCloseTo(1, 2);
+    });
+
+    it('computes beta = -1 for a perfectly inverse symbol', () => {
+        expect(beta5y(toPrices(mktRets.map((r) => -r)), market)).toBeCloseTo(-1, 2);
+    });
+
+    it('returns null with insufficient history', () => {
+        expect(beta5y(Array(100).fill(100), market)).toBeNull();
+    });
+
+    it('returns null for a flat market', () => {
+        expect(beta5y(market, Array(1300).fill(100))).toBeNull();
     });
 });
 

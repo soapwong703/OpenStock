@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { connectToDatabase } from '@/database/mongoose';
 import { ScreenerScan, type ScreenerScanData, type ScreenerHitData } from '@/database/models/screener.model';
 import { requireUserId } from './session';
-import { assertRateLimit, RateLimitError } from '@/lib/rate-limit';
+import { RateLimitError } from '@/lib/rate-limit';
 import { assertRateLimitUnlessAdmin } from './roles';
 import { persistScan } from '@/lib/screener/scan';
 import { getAiPicks, type AiPick } from '@/lib/screener/ai-picks';
@@ -33,7 +33,7 @@ export interface AiPicksResult {
 export async function runScreenerScan(): Promise<RunScanResult> {
   try {
     const userId = await requireUserId();
-    await assertRateLimit({
+    await assertRateLimitUnlessAdmin(userId, {
       bucket: `screener:scan:${userId}`,
       max: MANUAL_SCAN_MAX,
       windowMs: MANUAL_SCAN_WINDOW_MS,

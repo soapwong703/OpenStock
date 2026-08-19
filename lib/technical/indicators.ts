@@ -53,7 +53,7 @@ export function avg(values: number[]): number | null {
 
 /**
  * Stan Weinstein Stage 2 (markup phase):
- *  - price above the 30-week (150-day) MA and above the 200-day MA
+ *  - price above the 50-day MA, the 30-week (150-day) MA, and the 200-day MA
  *  - 150-day MA above the 200-day MA
  *  - both long-term MAs rising (200 flat counts as not falling)
  */
@@ -73,12 +73,14 @@ export function detectStage2({
   ) {
     return false;
   }
+  const priceAbove50 = price > sma50;
   const priceAbove150 = price > sma150;
   const priceAbove200 = price > sma200;
   const ma150Above200 = sma150 > sma200;
   const ma150Rising = sma150 > sma150Prev;
   const ma200NotFalling = sma200 >= sma200Prev;
   return (
+    priceAbove50 &&
     priceAbove150 &&
     priceAbove200 &&
     ma150Above200 &&
@@ -249,12 +251,18 @@ export function computeScore({
 }: ScoreInput): number {
   let score = 0;
   if (stage2) score += 3;
-  if (gc20_50.fresh) score += 1;
-  if (gc50_200.fresh) score += 2;
+  // A cross only counts while it is still in force: `fresh` without
+  // `active` means price crossed back below within the window.
+  if (gc20_50.fresh && gc20_50.active) score += 1;
+  if (gc50_200.fresh && gc50_200.active) score += 2;
   else if (gc50_200.active) score += 1;
   if (gcRetest) score += 2;
-  if (breakout) score += 2;
-  if (volumeConfirmed) score += 1;
+  // Breakouts need volume to be trusted: a confirmed breakout scores 3
+  // (breakout + volume bundled), an unconfirmed one only 1. Volume alone
+  // (no breakout) still earns 1 as a liquidity signal.
+  if (breakout && volumeConfirmed) score += 3;
+  else if (breakout) score += 1;
+  else if (volumeConfirmed) score += 1;
   return score;
 }
 
@@ -297,4 +305,58 @@ export function percentileRank(values: number[], value: number): number {
   const below = values.filter((v) => v < value).length;
   const pct = (below / values.length) * 100;
   return Math.max(1, Math.min(99, Math.round(pct)));
+}
+
+/**
+ * % distance of price from the trailing-252-day high; negative = below it.
+ * Returns null when there are no highs or either input is non-positive.
+ */
+export function pctFrom52wHigh(highs: number[], price: number): number | null {
+  if (highs.length === 0) return null;
+  const high = Math.max(...highs.slice(-252));
+  if (!(high > 0) || !(price > 0)) return null;
+  return (price / high - 1) * 100;
+}
+
+/**
+ * Beta vs the market (S&P 500) over the trailing window: covariance of
+ * daily returns divided by market variance. Returns null when the
+ * overlapping history is too short or the market is flat.
+ */
+export function beta5y(
+  symbolCloses: number[],
+  marketCloses: number[],
+  windowDays = 1260, // ~5 years of trading sessions
+  minReturns = 500, // need at least ~2 years of overlap to trust it
+): number | null {
+  const n = Math.min(symbolCloses.length, marketCloses.length, windowDays);
+  if (n < minReturns + 1) return null;
+
+  const sym = symbolCloses.slice(-n);
+  const mkt = marketCloses.slice(-n);
+
+  const symRet: number[] = [];
+  const mktRet: number[] = [];
+  for (let i = 1; i < n; i++) {
+    const ps = sym[i - 1];
+    const pm = mkt[i - 1];
+    const cs = sym[i];
+    const cm = mkt[i];
+    if (!(ps > 0) || !(pm > 0) || !(cs > 0) || !(cm > 0)) continue;
+    symRet.push(cs / ps - 1);
+    mktRet.push(cm / pm - 1);
+  }
+  if (symRet.length < minReturns) return null;
+
+  const symMean = avg(symRet) ?? 0;
+  const mktMean = avg(mktRet) ?? 0;
+
+  let cov = 0;
+  let mktVar = 0;
+  for (let i = 0; i < symRet.length; i++) {
+    cov += (symRet[i] - symMean) * (mktRet[i] - mktMean);
+    mktVar += (mktRet[i] - mktMean) ** 2;
+  }
+  if (mktVar === 0) return null;
+  return cov / mktVar;
 }

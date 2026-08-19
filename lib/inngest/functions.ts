@@ -8,7 +8,6 @@ import { getFormattedTodayDate } from "@/lib/utils";
 import { callAIProviderWithFallback } from "@/lib/ai-provider";
 import type { AlertData } from "@/database/models/alert.model";
 import type { ScanResult } from "@/database/models/screener.model";
-import type { UniverseRefreshResult } from "@/lib/market/universe";
 
 function getAppBaseUrl(): string {
     return process.env.BETTER_AUTH_URL || "http://localhost:3000";
@@ -448,27 +447,5 @@ export const runScreenerScan = inngest.createFunction(
             scanned: result.scanned,
             hits: result.hits.length,
         };
-    },
-);
-
-/**
- * Market-wide universe refresh: sweeps the full US listing in chunks
- * (batched quotes → $10B gate → bars warm-up) so the screener scans the
- * live market, not a hardcoded list. A full pass completes every ~1h;
- * each run is bounded to stay well under function time limits.
- */
-export const refreshMarketUniverse = inngest.createFunction(
-    { id: 'refresh-market-universe' },
-    [{ cron: '*/15 * * * *' }],
-    async ({ step }) => {
-        const result = await step.run(
-            'refresh-universe-chunk',
-            async (): Promise<UniverseRefreshResult> => {
-                const { refreshUniverseChunk } = await import('@/lib/market/universe');
-                return await refreshUniverseChunk();
-            },
-        );
-
-        return { success: true, ...result };
     },
 );
